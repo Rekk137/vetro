@@ -2,8 +2,8 @@
 
 This opt-in port documents the launcher and external root-agent adaptations
 tested on **UE55TU7092UXXH**, build **T-KTSU2DEUC-REL-202607022000**, Tizen 5.5,
-ARMv7, Node 4.4.3. It is pinned to Vetro 0.5.0, commit
-`81e16b164236e2fd1edae50a06d986da5e607469`.
+ARMv7, Node 4.4.3. It is pinned to Vetro 0.7.6, commit
+`7879bd2aedfd7aad40f1b23aa6247b4fe3725372`.
 
 The ordinary Vetro package's Tizen 5.5 root limitation still applies. Nothing
 in this directory enables a new route in the default package. Other TU7000
@@ -23,15 +23,15 @@ independently established UID-0 command channel and boot worker.
    TV-local archive route, which this port does not use.
 
 The preparation script modifies a **local source checkout only**. It requires
-the target checkout to be at the pinned 0.5.0 commit. A checkout containing this
+the target checkout to be at the pinned 0.7.6 commit. A checkout containing this
 contribution has a newer HEAD, so use **two checkouts**: this contribution for
-the preparation tool and a separate clean 0.5.0 tree for the package build.
+the preparation tool and a separate clean 0.7.6 tree for the package build.
 
 From the root of the checkout containing this contribution:
 
 ```sh
 PORT_DIR="$(pwd)/rooting/ports/tu7092"
-git clone --depth 1 --branch v0.5.0 https://github.com/andrearicci93/vetro.git ../vetro-tu7092-build
+git clone --depth 1 --branch v0.7.6 https://github.com/andrearicci93/vetro.git ../vetro-tu7092-build
 python3 "$PORT_DIR/prepare.py" --source ../vetro-tu7092-build --check
 ```
 
@@ -65,6 +65,11 @@ No patched assembly, Samsung firmware, signed WGT or signing profile is shipped.
 | Legacy systemd rejects `--collect` | Omits that option in the Samsung-host branch and resets the old failed unit before starting |
 | Node 4 lacks RSA generation | Explicit `external-agent.json` opt-in publishes fresh owner-private loopback agent configuration instead of attempting archive-root |
 | Node 4 lacks `crypto.timingSafeEqual` | Keeps native comparison where available and uses an equal-length XOR comparison on Node 4 |
+
+The bundle tool keeps the port's `external-agent.json` gate out of updates: it
+joins `PACKAGE_ONLY` in `release.cjs`, so an update carries no gate (local
+state, not payload) — the lost-refusal added since 0.5.0 would otherwise stop
+the release build over the file.
 
 The fallback host selection checks for an absent ordinary dotnet executable
 and a present Samsung host. It was hardware-tested only on this target; it is
@@ -155,7 +160,7 @@ starts were 41.14/48.40/49.79 s. The marker-only disconnected-controller test
 and this later integrated-agent cold boot are separate tests.
 
 Host checks include app/integration fixtures, Node 4 syntax, Python parsers,
-and 5,178 C# launcher checks. When running stock integration fixtures against
+and 7,383 C# launcher checks. When running stock integration fixtures against
 the patched tree, temporarily use `{"enabled":false}` in the external-agent
 marker: those fixtures exercise the default archive adapter. Restore `true`
 before building this port. Check the opt-in path separately:

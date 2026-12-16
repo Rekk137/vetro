@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-REVISION = '81e16b164236e2fd1edae50a06d986da5e607469'
+REVISION = '7879bd2aedfd7aad40f1b23aa6247b4fe3725372'
 HERE = Path(__file__).resolve().parent
 ICON_SHA256 = '1027b1b0517727adb9697155a270744381c3ce9b047b1c8bd8a9389dc7d07a83'
 
@@ -39,6 +39,7 @@ def main():
     subprocess.run(['git', 'apply', *map(str, patches)], cwd=root, check=True)
     if args.with_launcher_preferences:
         shutil.copyfile(icon, root/'dock/res/icons/youtube.png')
+        shutil.copyfile(icon, root/'design/assets/dock/youtube.png')  # design-assets.test.cjs mirrors every res picture
     marker.write_text(json.dumps({'enabled': True}) + '\n')
     print('Local port prepared. Rebuild the .NET 3.0 launcher and sign with your own TV certificate.')
 
