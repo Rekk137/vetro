@@ -1,9 +1,12 @@
-# UE55TU7092UXXH / T-KTSU2DEUC-2743.0 local port
+# UE55TU7092UXXH / T-KTSU2DEUC-2743.0 local port (+ AKUC sibling variant)
 
 This opt-in port documents the launcher and external root-agent adaptations
 tested on **UE55TU7092UXXH**, build **T-KTSU2DEUC-REL-202607022000**, Tizen 5.5,
-ARMv7, Node 4.4.3. It is pinned to Vetro 0.5.0, commit
-`81e16b164236e2fd1edae50a06d986da5e607469`.
+ARMv7, Node 4.4.3. It is pinned to Vetro 0.7.6, commit
+`7879bd2aedfd7aad40f1b23aa6247b4fe3725372`. The optional `--akuc` variant
+covers the **T-KTSU2AKUC** build family (measured on UN55TU700DFXZA); the
+DEUC-tested path is unchanged. See [AKUC build-family
+variant](#akuc-build-family-variant).
 
 The ordinary Vetro package's Tizen 5.5 root limitation still applies. Nothing
 in this directory enables a new route in the default package. Other TU7000
@@ -23,15 +26,15 @@ independently established UID-0 command channel and boot worker.
    TV-local archive route, which this port does not use.
 
 The preparation script modifies a **local source checkout only**. It requires
-the target checkout to be at the pinned 0.5.0 commit. A checkout containing this
+the target checkout to be at the pinned 0.7.6 commit. A checkout containing this
 contribution has a newer HEAD, so use **two checkouts**: this contribution for
-the preparation tool and a separate clean 0.5.0 tree for the package build.
+the preparation tool and a separate clean 0.7.6 tree for the package build.
 
 From the root of the checkout containing this contribution:
 
 ```sh
 PORT_DIR="$(pwd)/rooting/ports/tu7092"
-git clone --depth 1 --branch v0.5.0 https://github.com/andrearicci93/vetro.git ../vetro-tu7092-build
+git clone --depth 1 --branch v0.7.6 https://github.com/andrearicci93/vetro.git ../vetro-tu7092-build
 python3 "$PORT_DIR/prepare.py" --source ../vetro-tu7092-build --check
 ```
 
@@ -45,6 +48,13 @@ For the full launcher appearance used on the tested TV, use this instead:
 
 ```sh
 python3 "$PORT_DIR/prepare.py" --source ../vetro-tu7092-build --with-launcher-preferences
+```
+
+On an **AKUC**-family TV (UN55TU700DFXZA / T-KTSU2AKUC), add `--akuc` to
+either apply command; it composes with `--with-launcher-preferences`:
+
+```sh
+python3 "$PORT_DIR/prepare.py" --source ../vetro-tu7092-build --akuc
 ```
 
 All patches are checked before applying them, and an existing external-agent
@@ -66,9 +76,15 @@ No patched assembly, Samsung firmware, signed WGT or signing profile is shipped.
 | Node 4 lacks RSA generation | Explicit `external-agent.json` opt-in publishes fresh owner-private loopback agent configuration instead of attempting archive-root |
 | Node 4 lacks `crypto.timingSafeEqual` | Keeps native comparison where available and uses an equal-length XOR comparison on Node 4 |
 
+The bundle tool keeps the port's `external-agent.json` gate out of updates: it
+joins `PACKAGE_ONLY` in `release.cjs`, so an update carries no gate (local
+state, not payload) — the lost-refusal added since 0.5.0 would otherwise stop
+the release build over the file.
+
 The fallback host selection checks for an absent ordinary dotnet executable
 and a present Samsung host. It was hardware-tested only on this target; it is
-not a general compatibility guarantee for every TV with those paths.
+not a general compatibility guarantee for every TV with those paths. On AKUC
+builds that wrapper path fails even when present; see the AKUC section below.
 
 The external agent must authenticate using the existing `SAMSUNG-TV-ROOT/1`
 HMAC protocol and full root identity checks. It waits for the per-start private
@@ -78,6 +94,36 @@ its own SMACK context and reconnects after Vetro service restarts. Its source
 and cold-boot procedure are in the companion rooting contribution.
 `rootMethod: manual-external-agent` is the historical adapter label; actual
 persistence is established separately by the boot marker and agent readback.
+
+## AKUC build-family variant
+
+`akuc.patch` (apply with `--akuc`, after `compatibility.patch`) covers the
+**T-KTSU2AKUC** build family, measured on **UN55TU700DFXZA** /
+**T-KTSU2AKUC-2743.0**, Tizen 5.5, ARMv7, Node 4.4.3 — a fingerprint-confirmed
+sibling of the DEUC target above.
+
+| Failure on AKUC builds | Variant behavior |
+| --- | --- |
+| `/usr/bin/dotnet-launcher` wrapper hands the request to launchpad-process-pool; the spawned child only ever receives "0", so the dock never starts | Detects the build family at launch and calls `/usr/bin/dotnet-launcher-inhouse --standalone` directly — Samsung's own policy-checker unit shape — with `AUL_APPID=com.samsung.tv.dotnet-policy-checker`, the only AUL_APPID that resolves on this build |
+| The interception helper launches via `/usr/bin/dotnet`, which AKUC builds do not ship | Same detection extends to the helper launch: it runs through `dotnet-launcher-inhouse --standalone` instead |
+
+The discriminator is the build family, read at launch time from
+`BUILD_ID=` in `/etc/tizen-build.conf` (the same source tizenpwn's preflight
+reads) and matched against `T-KTSU2AKUC`. Nothing hard-codes a TV model, and
+the DEUC wrapper path is untouched: a DEUC build never matches, so it keeps
+`APP_ID=vetrotvapp.svc AUL_APPID=vetrotvapp.svc /usr/bin/dotnet-launcher`.
+
+One build requirement follows from this TV's CLR: only `netcoreapp3.0` is
+installed, so `SamsungTvRemoteInputAgent.dll` must be rebuilt for
+`netcoreapp3.0` alongside the dock assembly (the shipped `netcoreapp3.1`
+assembly will not load). The same `dotnet/build.sh` source-build path covers
+it.
+
+Evidence: the variant was measured on the AKUC TV with a Vetro 0.7.6 source
+rebuild for `netcoreapp3.0` (SDK 8.0.428): the dock window appears with the
+full app list, and cold-boot persistence of the dock and root agent was
+re-verified. The patch anchors here are the pinned 0.7.6 tree; the runtime
+detection path is read-verified on the TV.
 
 ## Build and install
 
@@ -155,7 +201,7 @@ starts were 41.14/48.40/49.79 s. The marker-only disconnected-controller test
 and this later integrated-agent cold boot are separate tests.
 
 Host checks include app/integration fixtures, Node 4 syntax, Python parsers,
-and 5,178 C# launcher checks. When running stock integration fixtures against
+and 7,383 C# launcher checks. When running stock integration fixtures against
 the patched tree, temporarily use `{"enabled":false}` in the external-agent
 marker: those fixtures exercise the default archive adapter. Restore `true`
 before building this port. Check the opt-in path separately:

@@ -1,37 +1,53 @@
+diff --git a/THIRD_PARTY_NOTICES.md b/THIRD_PARTY_NOTICES.md
+index d3e0c27..2572cb7 100644
+--- a/THIRD_PARTY_NOTICES.md
++++ b/THIRD_PARTY_NOTICES.md
+@@ -154,3 +154,11 @@ original author and message; only a conflict in `runActions` (the `direct` param
+ 
+ - `app/service/main.js`, `app/service/physical-input.js` and the tests `input-service-lifecycle`,
+   `physical-input-lifecycle`: cancelling remote-input callbacks and queued actions after the service stops.
++
++## Optional TU7092 YouTube icon
++
++The TU7092 local port optionally bundles the unmodified red YouTube icon
++from https://brand.youtube/youtube-icon, member
++`YouTube_Icon/Digital/01 Red/yt_icon_red_digital.png` of the official icon pack.
++YouTube's name and icon remain their owner's trademarks and are subject to
++the linked brand guidelines; this artwork is not relicensed under MIT.
 diff --git a/app/service/dock-catalog.js b/app/service/dock-catalog.js
-index 1545eff..01d8dc4 100644
+index a951139..65a4dd3 100644
 --- a/app/service/dock-catalog.js
 +++ b/app/service/dock-catalog.js
-@@ -34,6 +34,7 @@ var VIEWER = 'org.tizen.tv-viewer';
+@@ -118,6 +118,7 @@ var VCONF_FALSE_RE = /^(?:false|0)$/i;
  // Samsung's registry holds for YouTube.
  var TIZENTUBE = /TizenTube/i;
  var COBALT_YOUTUBE = 'com.samsung.tv.cobalt-yt';
 +var YOUTUBE_FALLBACK = '/opt/usr/apps/vetrotvapp/res/wgt/native/dock/res/icons/youtube.png';
- // The dock repeats this check, but the file is written here, so refuse a bad path here as well.
- function iconOk(p) { return ICON_FILE.test(p) && p.indexOf('..') < 0 && p.indexOf('//') < 0; }
- 
-@@ -45,11 +46,11 @@ var LIVE = {
-     RF: {slug: 'livetv', label: 'Live TV', iconPackage: null}
- };
- 
--// Two pills close the row. Settings sends the System Menu key, which the TV routes to Samsung's own menu app
--// (org.tizen.menu, menu.json); starting csfs would only show Home. The second one goes back to Samsung's Home.
-+// TU7092: launch Settings directly; the simulated key adds a timer and a routing step.
-+// The second pill goes back to Samsung's Home.
- // The input list is not here: it is one page up in the launcher.
- var SYSTEM_ROWS = [
--    'settings\tSettings\tkey:XF86SysMenu\torg.tizen.menu',
-+    'settings\tSettings\tsys:org.tizen.menu',
+ var WRAPPER_YOUTUBE = '9Ur5IzDKqV.TizenYouTube';
+ // Samsung's own YouTube row (widget 111299001912, wrapper app 9Ur5IzDKqV.TizenYouTube). The wrapper and its registry
+ // row can be gone from the TV while the Home row still lists it; the real YouTube is then only the Cobalt app,
+@@ -158,9 +159,9 @@ var SYSTEM_ROWS = [
+     'allapps\tAll apps\tpanel:allapps',
      'samsunghome\tSamsung Home\tsys:com.samsung.tv.csfs'
  ];
- // 2025 (CoBA) firmware: csfs is only the service; the Home that comes up on screen is started through this app,
-@@ -182,13 +183,14 @@ function build(parsed, options) {
-         if (kind !== 'd/webapp') { skipped.push({item: item, reason: 'Unsupported entry'}); return; }
-         var reg = parsed.registry[ident];
+-// The All apps page ends with two pills: Settings sends the System Menu key, which the TV routes to Samsung's own menu
+-// app (org.tizen.menu, menu.json; starting csfs would only show Home); the App store is Samsung's store app, or TV-Store.
+-var SETTINGS_ROW = 'settings\tSettings\tkey:XF86SysMenu\torg.tizen.menu';
++// The All apps page ends with two pills: TU7092 launches Settings directly — the simulated System Menu key adds a
++// timer and a routing step (org.tizen.menu, menu.json; starting csfs would only show Home); the App store is Samsung's store app, or TV-Store.
++var SETTINGS_ROW = 'settings\tSettings\tsys:org.tizen.menu';
+ var SAMSUNG_STORE_ROW = 'store\tApp store\tsys:com.samsung.tv.store';
+ // TV-Store (Apps2Samsung's store of Tizen apps, a web app) takes the store pill when it is installed and switched on, unless the
+ // user chose Samsung's store (dock state appStore 'samsung'). Samsung's store is the fallback when TV-Store does not start.
+@@ -485,6 +486,7 @@ function build(parsed, options) {
+             return;
+         }
          if (!reg) { skipped.push({item: item, reason: 'Not installed'}); return; }
 +        if (/^vetrotvapp(\.|$)/.test(reg.appId)) return;
          if (reg.hidden) { skipped.push({item: item, reason: 'Hidden in the registry'}); return; }
          if (!APP_ID.test(reg.appId)) { skipped.push({item: item, reason: 'Unusable app id'}); return; }
+         if (uninstalled(reg)) { skipped.push({item: item, reason: 'Not installed'}); return; }
+@@ -492,8 +494,8 @@ function build(parsed, options) {
          var entry = add(slugify(reg.title), cleanLabel(reg.title, reg.appId), reg.appId, parsed.icons[ident] || parsed.packageIcons[reg.appId]);
          if (options.fixTizenTube && TIZENTUBE.test(reg.appId)) {
              entry.killFirst = COBALT_YOUTUBE;
@@ -43,18 +59,9 @@ index 1545eff..01d8dc4 100644
      });
      // Without a csfs row (the 2022 Home), the row above is at best the "recent" strip: every other visible
 diff --git a/app/tests/dock-catalog.test.cjs b/app/tests/dock-catalog.test.cjs
-index 5406f36..1a38c40 100644
+index 5662a92..5700221 100644
 --- a/app/tests/dock-catalog.test.cjs
 +++ b/app/tests/dock-catalog.test.cjs
-@@ -43,7 +43,7 @@ const lines = text.trim().split('\n');
- assert.ok(lines[0].startsWith('#'));
- assert.equal(lines[1], 'tvplus\tSamsung TV Plus\torg.tizen.tv-viewer\t\t/opt/usr/apps/com.samsung.tv.tvplus/shared/res/tvplus.png');
- assert.equal(lines[2], 'livetv\tLive TV\torg.tizen.tv-viewer', 'no icon: no trailing tabs');
--assert.deepEqual(lines.slice(-2), ['settings\tSettings\tkey:XF86SysMenu\torg.tizen.menu', 'samsunghome\tSamsung Home\tsys:com.samsung.tv.csfs'], 'two pills close the row: Settings (the System Menu key) and Samsung Home');
-+assert.deepEqual(lines.slice(-2), ['settings\tSettings\tsys:org.tizen.menu', 'samsunghome\tSamsung Home\tsys:com.samsung.tv.csfs'], 'two pills close the row: Settings (direct system app launch) and Samsung Home');
- lines.slice(1).forEach(l => assert.ok(l.split('\t').length >= 3, 'every line has slug, label and app id: ' + l));
- 
- // Names that would break the file or the dock
 @@ -56,6 +56,8 @@ const reserved = catalog.build({order: ['d/webapp@s'], registry: {s: {title: 'Se
  assert.equal(reserved.entries[0].slug, 'settings-2', 'an app called Settings does not take the system entry\'s slug');
  const badId = catalog.build({order: ['d/webapp@s'], registry: {s: {title: 'X', appId: 'bad id;rm', hidden: false}}, icons: {}, packageIcons: {}});
@@ -65,7 +72,7 @@ index 5406f36..1a38c40 100644
  // The dock holds 40 entries including the three system ones
  const many = {order: [], registry: {}, icons: {}, packageIcons: {}};
 @@ -80,8 +82,12 @@ assert.equal(catalog.tsv(fixed).split('\n')[1], 'tizentube\tTizenTube\txvvl3S1TT
- assert.equal(catalog.tsv(plain).split('\n')[1].split('\t').length, 5, 'no sixth column when off');
+ assert.equal(catalog.tsv(plain).split('\n')[1].split('\t')[5], '', 'no app to close first when off');
  const noYt = catalog.build(Object.assign({}, tt, {icons: {tt: tt.icons.tt}}), {fixTizenTube: true});
  assert.equal(noYt.entries[0].killFirst, 'com.samsung.tv.cobalt-yt', 'still closes YouTube first');
 -assert.equal(noYt.entries[0].icon, tt.icons.tt, 'without a YouTube icon the app keeps its own');
@@ -76,16 +83,47 @@ index 5406f36..1a38c40 100644
 +assert.ok(catalog.iconPathOk(youtubeFallback));
 +assert.deepEqual(noYt.skipped, []);
 +assert.ok(require('../build.cjs').collectFiles().some(f => decodeURIComponent(f.uri) === 'native/dock/res/icons/youtube.png'), 'the fallback icon is included in the package');
+ // A customised row can add Standalone from All apps even when Samsung's row omits it.
+ const absentFromSamsungRow = catalog.build(Object.assign({}, tt, {rowFrom:'csfs',order:['d/webapp@aaa']}), {fixTizenTube:true});
+ const standaloneInAllApps = absentFromSamsungRow.allApps.find(x=>x.appId==='xvvl3S1TT1.TizenTubeStandalone');
+@@ -272,7 +278,7 @@ console.log('PASS dock catalog skips registry rows whose package is gone');
+     const SAMSUNG = 'store\tApp store\tsys:com.samsung.tv.store', TVSTORE = 'tvstore\tTV-Store\tsys:A2STVStore.Store\tcom.samsung.tv.store';
+     const without = catalog.build(catalog.parse(base.concat(pkgs).join('\n')));
+     assert.equal(without.tvStoreInstalled, false);
+-    assert.deepEqual(pills(catalog.allAppsTsv(without)), ['settings\tSettings\tkey:XF86SysMenu\torg.tizen.menu', SAMSUNG], 'TV-Store not installed: Samsung\'s store');
++    assert.deepEqual(pills(catalog.allAppsTsv(without)), ['settings\tSettings\tsys:org.tizen.menu', SAMSUNG], 'TV-Store not installed: Samsung\'s store');
+     const lines = base.concat(pkgs, 'A|' + hex(catalog.TV_STORE) + '|false').join('\n');
+     const withIt = catalog.build(catalog.parse(lines));
+     assert.equal(withIt.tvStoreInstalled, true);
+diff --git a/app/tests/dock-row.test.cjs b/app/tests/dock-row.test.cjs
+index ad17d38..4eb6709 100644
+--- a/app/tests/dock-row.test.cjs
++++ b/app/tests/dock-row.test.cjs
+@@ -32,7 +32,7 @@ assert.deepEqual(plain.allApps.map(e => e.label), ['Netflix', 'Old Row', 'RaiPla
+ assert.deepEqual(plain.samsungKeys, ['live:TVPLUS', 'app:org.example.netflix', 'app:org.example.rai']);
+ const all = catalog.allAppsTsv(plain).trim().split('\n');
+ assert.ok(all[0].startsWith('#'));
+-assert.deepEqual(all.slice(-2), ['settings\tSettings\tkey:XF86SysMenu\torg.tizen.menu', 'store\tApp store\tsys:com.samsung.tv.store'], 'the All apps page ends with Settings and the App store');
++assert.deepEqual(all.slice(-2), ['settings\tSettings\tsys:org.tizen.menu', 'store\tApp store\tsys:com.samsung.tv.store'], 'the All apps page ends with Settings and the App store');
+ assert.ok(all.some(l => l.split('\t')[0] === 'stremio' && l.endsWith('\tapp:org.example.stremio')), 'every app line carries its row key');
+ const slugs = all.slice(1).map(l => l.split('\t')[0]);
+ assert.equal(new Set(slugs).size, slugs.length, 'slugs are unique across the page');
+@@ -54,7 +54,7 @@ assert.deepEqual(hid.allAppsHidden.map(e => e.key), ['app:org.example.netflix',
+ assert.ok(hid.entries.some(e => e.key === 'app:org.example.netflix'), 'an app on the row stays on the row');
+ const hidTsv = catalog.allAppsTsv(hid).split('\n');
+ assert.ok(hidTsv.some(l => l.startsWith(catalog.HIDDEN_PREFIX + 'netflix\tNetflix\t')), 'a hidden app is a comment line');
+-assert.deepEqual(hidTsv.slice(-3, -1), ['settings\tSettings\tkey:XF86SysMenu\torg.tizen.menu', 'store\tApp store\tsys:com.samsung.tv.store'], 'Settings and the store still end the page');
++assert.deepEqual(hidTsv.slice(-3, -1), ['settings\tSettings\tsys:org.tizen.menu', 'store\tApp store\tsys:com.samsung.tv.store'], 'Settings and the store still end the page');
  
- // load(): one read of the Home data, one check that the icon files exist; errors are explicit
- (async function () {
+ // rowAfter: the row the dock sends back becomes the order; Samsung tiles left out are remembered as taken out
+ const row = rowAfter(null, ['app:org.example.rai', 'app:org.example.stremio'], ['live:TVPLUS', 'app:org.example.netflix', 'app:org.example.rai']);
 diff --git a/dock/designer/chosen.json b/dock/designer/chosen.json
-index 9501000..a226339 100644
+index 1fcb15d..81d82f8 100644
 --- a/dock/designer/chosen.json
 +++ b/dock/designer/chosen.json
 @@ -44,7 +44,7 @@
    "focus.ring": 2,
-   "focus.ringColor": "#ffffff",
+   "focus.ringColor": "#e4f2ff",
    "focus.lift": 4,
 -  "label.mode": "none",
 +  "label.mode": "focused",
@@ -93,42 +131,44 @@ index 9501000..a226339 100644
    "label.weight": "400",
    "label.color": "#ffffff",
 diff --git a/dock/src/Core/Design.cs b/dock/src/Core/Design.cs
-index ef6203a..6e5c709 100644
+index fe614ee..976c1a3 100644
 --- a/dock/src/Core/Design.cs
 +++ b/dock/src/Core/Design.cs
-@@ -43,7 +43,7 @@ namespace Launcher.Core
-         public const int Lift = 4;
+@@ -64,7 +64,7 @@ namespace Launcher.Core
+         public const float VolumeAlpha = 0.90f;
  
          // ---- Text ----
 -        public static readonly bool ShowLabels = false;
 +        public static readonly bool ShowLabels = true;
          public static readonly bool ShowClock = false;
          public const string HintText = "Source";
- 
+         public const string TasksHintText = "Running apps";
 diff --git a/dock/src/Core/Layout.cs b/dock/src/Core/Layout.cs
-index c0d619a..4d74f34 100644
+index 85aaf1a..6d24eab 100644
 --- a/dock/src/Core/Layout.cs
 +++ b/dock/src/Core/Layout.cs
-@@ -26,7 +26,7 @@ namespace Launcher.Core
-         public const int LabelGap = 10;
-         public const int LabelH = 34;
-         public const int PadBottom = 16;
--        /// <summary>Height of the name/clock row under the icons; none when the design shows neither.</summary>
+@@ -40,8 +40,8 @@ namespace Launcher.Core
+         /// <summary>Which top corner the clock takes: true (the owner's choice), the right one, above the pinned pills, its right edge on the
+         /// hints' under the bar; false, the left one, above the first icon. Apps row only.</summary>
+         public static bool ClockOnRight = true;
+-        /// <summary>Height of the clock row inside the bar; none when the look shows no clock. Names never make the bar taller.</summary>
+-        public static int LabelRow { get { return Design.ShowClock ? LabelGap + LabelH : 0; } }
 +        /// <summary>Height of the name/clock row above the icons; none when the design shows neither.</summary>
-         public static readonly int LabelRow = Design.ShowLabels || Design.ShowClock ? LabelGap + LabelH : 0;
-         public const int Margin = 40;          // room for the bar's shadow on every side (also: pill bottom to screen bottom)
++        public static int LabelRow { get { return NameLabels || Design.ShowClock ? LabelGap + LabelH : 0; } }
+         public const int Margin = 40;          // room for the focus glow and the rim on every side (also: pill bottom to screen bottom)
          public const int BottomGap = 0;        // window bottom to screen bottom
-@@ -151,7 +151,7 @@ namespace Launcher.Core
+         public const int ScreenSideGap = 12;   // pill never closer than this to the screen edge
+@@ -251,7 +251,7 @@ namespace Launcher.Core
          /// <summary>Window-relative y of the pill's top edge (without the slide).</summary>
-         public int Top { get { return Margin + (Raised ? 0 : HintH); } }
+         public int Top { get { return Margin + (Lifted ? 0 : HintH); } }
  
 -        public int RowCenterY { get { return Top + PadTop + FocusIcon / 2; } }
 +        public int RowCenterY { get { return Top + PadTop + LabelRow + FocusIcon / 2; } }
+         /// <summary>Middle of the sheet: the icon row without a name row, lower with one (the pinned pills and the divider sit here).</summary>
+         public int SheetCenterY { get { return Top + PillH / 2; } }
  
-         /// <summary>False (--no-motion): the selected icon neither grows nor rises; the glow and the ring alone mark it.</summary>
-         public static bool Grow = true;
-@@ -242,13 +242,13 @@ namespace Launcher.Core
-             Box b; b.X = Left - extra; b.Y = Top - extra + Design.ShadowDy + slide; b.W = PillW + 2 * extra; b.H = PillH + 2 * extra; return b;
+@@ -345,13 +345,13 @@ namespace Launcher.Core
+             Box b; b.X = Left - w; b.Y = Top - w + slide; b.W = PillW + 2 * w; b.H = PillH + 2 * w; return b;
          }
  
 -        /// <summary>Window-relative x of the centre of item <paramref name="item"/>'s label (under its icon).</summary>
@@ -143,16 +183,16 @@ index c0d619a..4d74f34 100644
          public int LabelLeft(int item, float scroll, int labelW)
          {
              int x = LabelCenterX(item, scroll) - labelW / 2;
-@@ -257,7 +257,7 @@ namespace Launcher.Core
+@@ -360,7 +360,7 @@ namespace Launcher.Core
              return x < min ? min : (x > max ? max : x);
          }
  
 -        public int LabelTop(int slide) { return Top + PadTop + FocusIcon + LabelGap + slide; }
 +        public int LabelTop(int slide) { return Top + PadTop + slide; }
  
-         /// <summary>
-         /// Window-relative y of the hint capsule: above the pill on the apps page (which points up to the
-@@ -286,7 +286,7 @@ namespace Launcher.Core
+         /// <summary>The widest a name may be: the icon area of the pill. A longer one ends in an ellipsis instead of leaving the bar.</summary>
+         public int LabelMaxW { get { return Math.Max(1, LabelAreaW); } }
+@@ -412,7 +412,7 @@ namespace Launcher.Core
          public int ClockRight { get { return Left + PillW - PadX; } }
  
          /// <summary>
@@ -162,32 +202,41 @@ index c0d619a..4d74f34 100644
          /// </summary>
          public bool ClockClear(int labelX, int labelW, int clockW)
 diff --git a/dock/src/Ui/Dock.cs b/dock/src/Ui/Dock.cs
-index 61845a5..fc30518 100644
+index 6bd0022..3492f5a 100644
 --- a/dock/src/Ui/Dock.cs
 +++ b/dock/src/Ui/Dock.cs
-@@ -23,7 +23,7 @@ namespace Launcher.Ui
+@@ -27,7 +27,7 @@ namespace Launcher.Ui
          private readonly Action<string> _log;
  
-         private IntPtr _shadow, _pill, _clip, _appsClip, _highlight, _highlight2, _ring, _ring2, _clock, _divider;
+         private IntPtr _rim, _pill, _clip, _appsClip, _highlight, _highlight2, _ring, _ring2, _clock, _divider, _topClock;
 -        // Two name labels cross-fade (see LabelFader): the name under the icon being left and the one being reached.
 +        // Two name labels cross-fade (see LabelFader): the name above the icon being left and the one being reached.
          private readonly IntPtr[] _label = new IntPtr[2];
          private readonly LabelFader _fader = new LabelFader();
          private readonly int[] _labelX = { int.MinValue, int.MinValue }, _labelW = new int[2], _labelAlpha = { -1, -1 };
-@@ -504,7 +504,7 @@ namespace Launcher.Ui
+@@ -929,7 +929,7 @@ namespace Launcher.Ui
+         private void ApplyLabels(Controller c, int slide, int presence, float scroll)
+         {
+             _fader.Update(c.FocusTarget, c.FocusPos);
+-            int y = _layout.NameTop(slide) + _nameDy;   // on the line's baseline, with the hints' words
++            int y = _layout.LabelTop(slide);   // above the icons, in the row the bar makes room for
+             bool moveY = y != _labelY, box = _nameBoxDirty;
+             _labelY = y; _nameBoxDirty = false;
+             for (int k = 0; k < 2; k++)
+@@ -937,7 +937,7 @@ namespace Launcher.Ui
                  int idx = _fader.Index[k];
-                 if ((_fader.Dirty & (1 << k)) != 0 && idx >= 0)
+                 if (((_fader.Dirty & (1 << k)) != 0 || box) && idx >= 0)
                  {
 -                    // A pill carries its own name; nothing is written under it.
 +                    // A pill carries its own name; nothing is written above it.
-                     string text = _layout.IsPinned(idx) ? "" : idx == _current ? _items[idx].Label + "  \u00b7  current" : _items[idx].Label;
+                     string text = _layout.IsPinned(idx) ? "" : idx == _moving ? "\u2039  " + _items[idx].Label + "  \u203a" : idx == _current ? _items[idx].Label + "  \u00b7  current" : _marked != null && _marked.Contains(idx) ? _items[idx].Label + "  \u00b7  in the row" : _items[idx].Label;
                      Efl.evas_object_text_text_set(_label[k], text);
-                     _labelW[k] = Efl.evas_object_text_horiz_advance_get(_label[k]);
+                     // The box keeps the bar's inner width: an ellipsised text is cut at its box, and Evas sizes a text object to its text on every
 diff --git a/dock/tests/Program.cs b/dock/tests/Program.cs
-index 5671dd2..7410982 100644
+index d0e3aef..38a5777 100644
 --- a/dock/tests/Program.cs
 +++ b/dock/tests/Program.cs
-@@ -146,6 +146,24 @@ namespace Launcher.Tests
+@@ -258,6 +258,24 @@ namespace Launcher.Tests
                  }
              });
  
@@ -212,7 +261,7 @@ index 5671dd2..7410982 100644
              T.Run("labels: the old name fades out in place, the new one fades in at its own icon", () =>
              {
                  var f = new LabelFader();
-@@ -211,7 +229,7 @@ namespace Launcher.Tests
+@@ -323,7 +341,7 @@ namespace Launcher.Tests
                  T.Eq(l.IconBox(5, 0f, 0f, 0).W, DockLayout.Icon, "rest size reached");
              });
  
@@ -221,7 +270,7 @@ index 5671dd2..7410982 100644
              {
                  foreach (int n in new[] { 5, 13, 30 })
                  {
-@@ -226,9 +244,9 @@ namespace Launcher.Tests
+@@ -338,9 +356,9 @@ namespace Launcher.Tests
                          {
                              if (w > l.PillW - 2 * DockLayout.PadX) continue;
                              int x = l.LabelLeft(p, sc, w);
@@ -233,7 +282,7 @@ index 5671dd2..7410982 100644
                              T.True(x >= l.Left + DockLayout.PadX && x + w <= l.Left + l.PillW - DockLayout.PadX, "label inside the pill n=" + n + " w=" + w);
                              // the clock is the one that gives way: shown only when the two boxes do not touch
                              bool clear = l.ClockClear(x, w, 62);
-@@ -238,7 +256,7 @@ namespace Launcher.Tests
+@@ -350,7 +368,7 @@ namespace Launcher.Tests
                      }
                      T.True(l.ClockRight <= l.Left + l.PillW - DockLayout.PadX, "clock inside the pill");
                  }
@@ -242,16 +291,27 @@ index 5671dd2..7410982 100644
                  var apps = new DockLayout(13, 1920, 1080);
                  T.True(apps.ClockClear(apps.LabelLeft(0, 0f, 100), 100, 62), "first item: clock shown");
                  T.True(!apps.ClockClear(apps.LabelLeft(12, apps.ScrollFor(12f), 150), 150, 62), "last item with a long label: clock hidden");
-@@ -739,7 +757,7 @@ namespace Launcher.Tests
+@@ -945,7 +963,7 @@ namespace Launcher.Tests
+                 T.Eq(panel.HintTop(30) - down, 30, "back hint follows the slide");
+             });
+ 
+-            T.Run("layout: with names under the icons, pills and divider sit in the middle of the sheet", () =>
++            T.Run("layout: the sheet centres the pill stack and divider; names stay left of it", () =>
+             {
+                 bool was = DockLayout.NameLabels;
+                 try
+@@ -996,8 +1014,8 @@ namespace Launcher.Tests
+                 var p1 = l.IconBox(8, 0f, 0f, 0); var p2 = l.IconBox(9, 0f, 0f, 0);
                  T.Eq(p1.X, p2.X, "the pills are one column");
                  T.Eq(p2.Y - (p1.Y + p1.H), DockLayout.PillItemGap, "stacked with the small gap");
-                 T.Eq((p1.Y + p2.Y + p2.H) / 2, l.RowCenterY, "the stack is centred on the icon row");
+-                T.Eq((p1.Y + p2.Y + p2.H) / 2, l.RowCenterY, "the stack is centred on the icon row");
 -                T.True(p1.Y >= l.Top + DockLayout.PadTop - 20 && p2.Y + p2.H <= l.Top + DockLayout.PadTop + DockLayout.FocusIcon + 20, "inside the icon row band");
++                T.Eq((p1.Y + p2.Y + p2.H) / 2, l.SheetCenterY, "the stack is centred on the sheet");
 +                T.True(p1.Y >= l.RowCenterY - DockLayout.FocusIcon / 2 - 20 && p2.Y + p2.H <= l.RowCenterY + DockLayout.FocusIcon / 2 + 20, "inside the icon row band");
                  T.Eq(l.PinnedW, DockLayout.PillItemW, "the pinned group is as wide as one pill");
                  var nav = new Controller(l) { PanelEnabled = true };
                  nav.Show(); int ni;
-@@ -783,7 +801,7 @@ namespace Launcher.Tests
+@@ -1041,7 +1059,7 @@ namespace Launcher.Tests
                  for (int i = 18; i <= 21; i++)
                  {
                      var fb = l.IconBox(i, i, l.ScrollFor(i), 0);
@@ -260,19 +320,60 @@ index 5671dd2..7410982 100644
                  }
                  var d = l.DividerBox(0f, 0);
                  T.True(d.X >= l.ViewRight + DockLayout.ClipPad && d.X + d.W <= rest[0].X, "divider between the clipper and the pinned entries");
-diff --git a/THIRD_PARTY_NOTICES.md b/THIRD_PARTY_NOTICES.md
-index 818acf3..0e98185 100644
---- a/THIRD_PARTY_NOTICES.md
-+++ b/THIRD_PARTY_NOTICES.md
-@@ -143,3 +143,11 @@ original author and message; only a conflict in `runActions` (the `direct` param
+@@ -1312,26 +1330,26 @@ namespace Launcher.Tests
+                 T.Eq(DockLayout.Margin + DockLayout.BottomGap, 40, "the designer's distance from the edge");
+             });
  
- - `app/service/main.js`, `app/service/physical-input.js` and the tests `input-service-lifecycle`,
-   `physical-input-lifecycle`: cancelling remote-input callbacks and queued actions after the service stops.
-+
-+## Optional TU7092 YouTube icon
-+
-+The TU7092 local port optionally bundles the unmodified red YouTube icon
-+from https://brand.youtube/youtube-icon, member
-+`YouTube_Icon/Digital/01 Red/yt_icon_red_digital.png` of the official icon pack.
-+YouTube's name and icon remain their owner's trademarks and are subject to
-+the linked brand guidelines; this artwork is not relicensed under MIT.
+-            T.Run("layout: Names under icons sit in the band under the bar, which keeps its height", () =>
++            T.Run("layout: Names above icons sit in the row the bar makes room for", () =>
+             {
+                 bool was = DockLayout.NameLabels;
+                 try
+                 {
+                     DockLayout.NameLabels = false;
+                     var off = new DockLayout(11, 1920, 1080, 0, false, 9, true);
++                    T.Eq(DockLayout.LabelRow, 0, "no name row inside the bar");
++                    int offCenter = off.RowCenterY;
+                     DockLayout.NameLabels = true;
+                     var on = new DockLayout(11, 1920, 1080, 0, false, 9, true);
+-                    T.Eq(DockLayout.LabelRow, 0, "no name row inside the bar");
+-                    T.Eq(on.PillH, off.PillH, "the bar keeps its height");
+-                    T.Eq(on.WinH, off.WinH, "and so does the window");
+-                    T.Eq(on.RowCenterY - on.Top, off.RowCenterY - off.Top, "the icons keep their place in the bar");
++                    T.Eq(on.PillH - off.PillH, DockLayout.LabelGap + DockLayout.LabelH, "the names add their row to the bar");
++                    T.Eq(on.WinH - off.WinH, DockLayout.LabelGap + DockLayout.LabelH, "and the window grows with it");
++                    T.Eq(on.RowCenterY - offCenter, DockLayout.LabelGap + DockLayout.LabelH, "the icons move down to make room");
+                     T.Eq(on.NameLeft, on.Left + DockLayout.PadX, "the name starts where the first icon starts");
+                     T.Eq(on.HintRight, on.Left + on.PillW - DockLayout.PadX, "the hints end where the last entry ends");
+-                    T.True(on.NameTop(0) >= on.Top + on.PillH, "the name is under the bar");
+-                    T.True(on.NameTop(0) + DockLayout.LabelH <= on.WinH - DockLayout.Margin + DockLayout.HintH, "and inside the window");
+-                    T.Eq(on.NameTop(0) + DockLayout.LabelH / 2, on.HintBelowTop(0) + DockLayout.CapsuleH / 2, "on the hints' line");
++                    T.Eq(on.LabelTop(0), on.Top + DockLayout.PadTop, "the name sits at the bar top");
++                    T.True(on.LabelTop(0) + DockLayout.LabelH <= on.RowCenterY - DockLayout.FocusIcon / 2, "the name clears the icon row");
+                     var raised = new DockLayout(6, 1920, 1080, 0, true, -1, true);
+-                    T.True(raised.HintBelowTop(0) + DockLayout.CapsuleH <= raised.WinH, "Sources and All apps have the band too");
++                    T.True(raised.LabelTop(0) + DockLayout.LabelH <= raised.RowCenterY - DockLayout.FocusIcon / 2, "Sources and All apps have the row too");
+                     // Moving a tile: the remote's keys as pictures, as on Sources, All apps and the cards; Back cancels.
+                     var mk = new System.Collections.Generic.List<string>(RowEdit.MoveKeys);
+                     T.True(mk.Contains("key_down") && mk.Contains("key_ok") && mk.Contains("key_back"), "the move hint draws Down, OK and Back as keys");
+@@ -1343,8 +1361,11 @@ namespace Launcher.Tests
+             T.Run("layout: the clock sits above the bar, top left, and the bar keeps its height", () =>
+             {
+                 int was = DockLayout.ClockMode;
++                bool wasN = DockLayout.NameLabels;
+                 try
+                 {
++                    // The names' row is the port's; the clock's own effect on the bar is measured without it.
++                    DockLayout.NameLabels = false;
+                     DockLayout.ClockMode = 0;
+                     var off = new DockLayout(11, 1920, 1080, 0, false, 9, true);
+                     DockLayout.ClockMode = 24;
+@@ -1369,7 +1390,7 @@ namespace Launcher.Tests
+                     T.Eq(ClockFormat.Text(t, 12), "9:05 PM", "12-hour, AM/PM in English whatever the culture");
+                     T.Eq(ClockFormat.Text(new DateTime(2026, 12, 10, 0, 7, 0), 12), "12:07 AM", "midnight in 12-hour");
+                 }
+-                finally { DockLayout.ClockMode = was; DockLayout.ClockOnRight = true; }
++                finally { DockLayout.ClockMode = was; DockLayout.ClockOnRight = true; DockLayout.NameLabels = wasN; }
+             });
+ 
+             T.Run("controller: the cascade brings the items in one after the other", () =>
