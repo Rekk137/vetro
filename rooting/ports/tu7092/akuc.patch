@@ -26,8 +26,8 @@ index 55b03a5..4d76da7 100644
 +        // policy-checker unit shape) with an AUL_APPID the AUL registry resolves;
 +        // on this build only com.samsung.tv.dotnet-policy-checker does. DEUC keeps
 +        // the wrapper, so the build family is read from /etc/tizen-build.conf.
-+        // Measured 2026-12-14: window + wayland_egl + animator come up with this
-+        // shape, as root and as owner.
++        // Measured on this build: window + wayland_egl + animator come up with
++        // this shape, as root and as owner.
 +        var akuc = false;
 +        try { akuc = /BUILD_ID=T-KTSU2AKUC/.test(fs.readFileSync('/etc/tizen-build.conf', 'utf8')); } catch (ignored) {}
 +        var hostCmd = akuc
